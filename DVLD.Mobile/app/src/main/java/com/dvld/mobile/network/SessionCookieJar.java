@@ -32,6 +32,10 @@ public final class SessionCookieJar implements CookieJar {
         }
     }
 
+    public synchronized void clear() {
+        cookies.clear();
+    }
+
     @Override
     public synchronized List<Cookie> loadForRequest(HttpUrl url) {
         List<Cookie> matchingCookies = new ArrayList<>();

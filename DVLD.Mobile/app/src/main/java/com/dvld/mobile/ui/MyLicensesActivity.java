@@ -172,7 +172,9 @@ public class MyLicensesActivity extends AppCompatActivity {
         switch (error) {
             case NETWORK: message = R.string.login_network_error; break;
             case NOT_FOUND: message = R.string.licenses_not_found; break;
-            case UNAUTHORIZED: message = R.string.dashboard_session_expired; break;
+            case UNAUTHORIZED:
+                SessionExpiredHandler.redirectToLogin(this);
+                return;
             case FORBIDDEN: message = R.string.licenses_forbidden; break;
             default: message = R.string.licenses_server_error; break;
         }

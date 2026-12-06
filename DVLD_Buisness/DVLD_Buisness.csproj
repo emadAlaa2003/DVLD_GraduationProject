@@ -29,6 +29,7 @@
 		<Compile Include="clsLicense.cs" />
 		<Compile Include="clsMobileUser.cs" />
 		<Compile Include="clsOfficialExamSession.cs" />
+		<Compile Include="clsOfficialExamSettings.cs" />
 		<Compile Include="clsOfficialExamStart.cs" />
 		<Compile Include="clsOfficialExam_Precheck.cs" />
 		<Compile Include="clsQuestionBank.cs" />

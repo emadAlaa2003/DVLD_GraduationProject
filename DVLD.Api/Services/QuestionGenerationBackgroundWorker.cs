@@ -65,22 +65,11 @@ namespace DVLD.Api.Services
                             .ProcessAsync(
                                 job.DocumentID,
                                 job.MultipleChoiceCount,
-                                job.TrueFalseCount);
+                                job.TrueFalseCount,
+                                job.QuestionGenerationJobID);
 
 
-                    bool completedMarked =
-                        clsQuestionGenerationJob
-                            .MarkCompleted(
-                                job.QuestionGenerationJobID,
-                                generatedQuestionsCount);
-
-                    if (!completedMarked)
-                    {
-                        throw new InvalidOperationException(
-                            "Question generation job could not be marked as Completed.");
-                    }
-
-
+                    // Drafts and Completed status were committed together by ProcessAsync.
                     _logger.LogInformation(
                         "Question generation job {QuestionGenerationJobID} " +
                         "completed with {GeneratedQuestionsCount} questions.",

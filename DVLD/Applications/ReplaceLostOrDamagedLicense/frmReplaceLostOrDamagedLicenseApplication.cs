@@ -150,9 +150,16 @@ namespace DVLD.Applications.ReplaceLostOrDamagedLicense
 
 
 
-            clsLicense NewLicense =
-               ctrlDriverLicenseInfoWithFilter1.SelectedLicenseInfo.Replace (_GetIssueReason(),
-               clsGlobal.CurrentUser.UserID);
+            clsLicense NewLicense = null;
+            try
+            {
+                NewLicense = ctrlDriverLicenseInfoWithFilter1.SelectedLicenseInfo.Replace(
+                    _GetIssueReason(), clsGlobal.CurrentUser.UserID);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("License issuance failed: {0}", ex);
+            }
 
             if (NewLicense == null)
             {

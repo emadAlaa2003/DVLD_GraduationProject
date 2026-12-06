@@ -75,6 +75,19 @@ namespace DVLD.OfficialExam
 
             _exam = exam;
 
+            // Reopening an attempt restores only choices confirmed by SQL.
+            foreach (ExamQuestion question in exam.questions)
+            {
+                string saved = question.selectedOption;
+                bool valid = saved == "A" || saved == "B" ||
+                    (saved == "C" && !string.IsNullOrWhiteSpace(question.optionC)) ||
+                    (saved == "D" && !string.IsNullOrWhiteSpace(question.optionD));
+                if (!valid) continue;
+                _selectedAnswers[question.examQuestionID] = saved;
+                _questionsSelectedByUser.Add(question.examQuestionID);
+                _confirmedSavedQuestionIDs.Add(question.examQuestionID);
+            }
+
             // قراءة وقت انتهاء الامتحان من السيرفر.
             DateTimeOffset parsedDeadline;
 
@@ -95,14 +108,15 @@ namespace DVLD.OfficialExam
             _examTimer.Tick += ExamTimer_Tick;
             _examTimer.Start();
 
-            UpdateRemainingTime();
-
             // عرض السؤال الأول.
             ShowCurrentQuestion();
 
             // تنفيذ هذا الكود بعد ظهور الشاشة لأول مرة.
             this.Shown += (sender, e) =>
             {
+                // An expired resumed attempt submits only after this dialog is
+                // visible, so acknowledging its result can close it normally.
+                UpdateRemainingTime();
                 if (_examSubmitted ||
                     DateTimeOffset.UtcNow >= _deadlineUtc)
                 {
@@ -119,20 +133,9 @@ namespace DVLD.OfficialExam
                     btnSubmitExam.Select();
                 }
 
-                // منع ظهور إجابة محددة تلقائيًا عند فتح الامتحان.
-                _isDisplayingQuestion = true;
-
-                try
-                {
-                    rbOptionA.Checked = false;
-                    rbOptionB.Checked = false;
-                    rbOptionC.Checked = false;
-                    rbOptionD.Checked = false;
-                }
-                finally
-                {
-                    _isDisplayingQuestion = false;
-                }
+                // Restore the current choice after focus changes rather than
+                // clearing an answer recovered from an interrupted attempt.
+                ShowCurrentQuestion();
             };
         }
 
@@ -871,6 +874,10 @@ namespace DVLD.OfficialExam
                     "نتيجة الامتحان",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
+
+                // Return to the start screen only after the result is acknowledged.
+                DialogResult = DialogResult.OK;
+                Close();
             }
 
             catch (Exception ex)

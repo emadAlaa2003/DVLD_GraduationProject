@@ -145,9 +145,16 @@ namespace DVLD.Licenses
 
 
 
-            clsLicense NewLicense =
-                ctrlDriverLicenseInfoWithFilter1.SelectedLicenseInfo.RenewLicense(txtNotes.Text.Trim(),
-                clsGlobal.CurrentUser.UserID);
+            clsLicense NewLicense = null;
+            try
+            {
+                NewLicense = ctrlDriverLicenseInfoWithFilter1.SelectedLicenseInfo.RenewLicense(
+                    txtNotes.Text.Trim(), clsGlobal.CurrentUser.UserID);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceError("License issuance failed: {0}", ex);
+            }
 
             if (NewLicense == null)
             {

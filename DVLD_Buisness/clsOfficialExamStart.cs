@@ -17,6 +17,7 @@ namespace DVLD_Buisness
             public string OptionB { get; set; }
             public string OptionC { get; set; }
             public string OptionD { get; set; }
+            public string SelectedOption { get; set; }
         }
 
         public sealed class StartResult
@@ -25,6 +26,7 @@ namespace DVLD_Buisness
             public int TestAppointmentID { get; set; }
             public DateTime StartedAtUtc { get; set; }
             public DateTime DeadlineAtUtc { get; set; }
+            public bool IsResumed { get; set; }
             public List<CandidateQuestion> Questions { get; set; }
                 = new List<CandidateQuestion>();
         }
@@ -38,7 +40,8 @@ namespace DVLD_Buisness
             int requiredCorrectAnswers,
             int durationSeconds,
             int startEarlyMinutes,
-            int startLateMinutes)
+            int startLateMinutes,
+            int? sourceDocumentID = null)
         {
             if (string.IsNullOrWhiteSpace(nationalNo))
                 throw new ArgumentException("National number is required.", nameof(nationalNo));
@@ -46,11 +49,26 @@ namespace DVLD_Buisness
             DateTime now = DateTime.Now;
             int selectedAppointmentID = 0;
             DateTime selectedDate = DateTime.MaxValue;
+            bool resuming = false;
 
             foreach (OfficialExamAppointmentInfo appointment in
                 clsOfficialExamData.GetWrittenAppointmentsByNationalNo(nationalNo))
             {
-                if (appointment.TestTypeID != 2 || appointment.ApplicationStatus != 1 ||
+                // An interrupted attempt keeps its original questions and deadline.
+                // The start window applies only when creating a NEW attempt.
+                if (appointment.HasInProgressOfficialAttempt &&
+                    !appointment.IsLocked && !appointment.HasRecordedTest)
+                {
+                    if (!resuming || appointment.AppointmentDate < selectedDate)
+                    {
+                        selectedDate = appointment.AppointmentDate;
+                        selectedAppointmentID = appointment.TestAppointmentID;
+                        resuming = true;
+                    }
+                    continue;
+                }
+
+                if (resuming || appointment.TestTypeID != 2 || appointment.ApplicationStatus != 1 ||
                     appointment.IsLocked || appointment.HasRecordedTest ||
                     appointment.HasOfficialAttempt || !appointment.HasPassedVisionTest ||
                     now < appointment.AppointmentDate.AddMinutes(-startEarlyMinutes) ||
@@ -73,7 +91,7 @@ namespace DVLD_Buisness
             return StartForVerifiedCandidate(
                 selectedAppointmentID, nationalNo, questionCount,
                 requiredCorrectAnswers, durationSeconds,
-                startEarlyMinutes, startLateMinutes);
+                startEarlyMinutes, startLateMinutes, sourceDocumentID);
         }
 
         // All policy values come from trusted server configuration.
@@ -84,7 +102,8 @@ namespace DVLD_Buisness
             int requiredCorrectAnswers,
             int durationSeconds,
             int startEarlyMinutes,
-            int startLateMinutes)
+            int startLateMinutes,
+            int? sourceDocumentID = null)
         {
             if (string.IsNullOrWhiteSpace(nationalNo))
                 throw new ArgumentException("National number is required.", nameof(nationalNo));
@@ -99,7 +118,8 @@ namespace DVLD_Buisness
                 requiredCorrectAnswers,
                 durationSeconds,
                 startEarlyMinutes,
-                startLateMinutes);
+                startLateMinutes,
+                sourceDocumentID);
 
             StartResult result = new StartResult
             {
@@ -108,7 +128,8 @@ namespace DVLD_Buisness
                 // SQL datetime2 has no time-zone metadata. These values were
                 // created with SYSUTCDATETIME(), so mark them UTC explicitly.
                 StartedAtUtc = DateTime.SpecifyKind(stored.StartedAtUtc, DateTimeKind.Utc),
-                DeadlineAtUtc = DateTime.SpecifyKind(stored.DeadlineAtUtc, DateTimeKind.Utc)
+                DeadlineAtUtc = DateTime.SpecifyKind(stored.DeadlineAtUtc, DateTimeKind.Utc),
+                IsResumed = stored.IsResumed
             };
 
             foreach (OfficialExamCandidateQuestion question in stored.Questions)
@@ -122,7 +143,8 @@ namespace DVLD_Buisness
                     OptionA = question.OptionA,
                     OptionB = question.OptionB,
                     OptionC = question.OptionC,
-                    OptionD = question.OptionD
+                    OptionD = question.OptionD,
+                    SelectedOption = question.SelectedOption
                 });
             }
 

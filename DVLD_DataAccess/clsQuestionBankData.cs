@@ -1,180 +1,123 @@
 ﻿using System;
 using System.Data;
+using System.Collections.Generic;
 using Microsoft.Data.SqlClient;
 
 namespace DVLD_DataAccess
 {
     public static class clsQuestionBankData
     {
-        public static int AddNewQuestion(
-            string questionText,
-            string questionType,
-            string optionA,
-            string optionB,
-            string optionC,
-            string optionD,
-            string correctOption,
-            string explanation,
-            int? sourceDocumentID,
-            int? sourcePageNumber,
-            string sourceEvidence = null,
-            int? sourceChunkIndex = null,
-            string reviewStatus = "Draft")
+        public sealed class NewQuestion
         {
-            int questionID = -1;
+            public string QuestionText { get; set; }
+            public string QuestionType { get; set; }
+            public string OptionA { get; set; }
+            public string OptionB { get; set; }
+            public string OptionC { get; set; }
+            public string OptionD { get; set; }
+            public string CorrectOption { get; set; }
+            public string Explanation { get; set; }
+            public int? SourceDocumentID { get; set; }
+            public int? SourcePageNumber { get; set; }
+            public string SourceEvidence { get; set; }
+            public int? SourceChunkIndex { get; set; }
+            public string ReviewStatus { get; set; } = "Draft";
+        }
 
-            using (SqlConnection connection =
-                   new SqlConnection(
-                       clsDataAccessSettings.ConnectionString))
+        public static int AddNewQuestion(
+            string questionText, string questionType, string optionA, string optionB,
+            string optionC, string optionD, string correctOption, string explanation,
+            int? sourceDocumentID, int? sourcePageNumber, string sourceEvidence = null,
+            int? sourceChunkIndex = null, string reviewStatus = "Draft")
+        {
+            NewQuestion question = new NewQuestion
             {
-                string query = @"
-                    INSERT INTO QuestionBank
-                    (
-                        QuestionText,
-                        QuestionType,
-                        OptionA,
-                        OptionB,
-                        OptionC,
-                        OptionD,
-                        CorrectOption,
-                        Explanation,
-                        SourceDocumentID,
-                        SourcePageNumber,
-                        SourceEvidence,
-                        SourceChunkIndex,
-                        ReviewStatus
-                    )
-                    VALUES
-                    (
-                        @QuestionText,
-                        @QuestionType,
-                        @OptionA,
-                        @OptionB,
-                        @OptionC,
-                        @OptionD,
-                        @CorrectOption,
-                        @Explanation,
-                        @SourceDocumentID,
-                        @SourcePageNumber,
-                        @SourceEvidence,
-                        @SourceChunkIndex,
-                        @ReviewStatus
-                    );
+                QuestionText = questionText, QuestionType = questionType,
+                OptionA = optionA, OptionB = optionB, OptionC = optionC, OptionD = optionD,
+                CorrectOption = correctOption, Explanation = explanation,
+                SourceDocumentID = sourceDocumentID, SourcePageNumber = sourcePageNumber,
+                SourceEvidence = sourceEvidence, SourceChunkIndex = sourceChunkIndex,
+                ReviewStatus = reviewStatus
+            };
+            using (SqlConnection connection = new SqlConnection(clsDataAccessSettings.ConnectionString))
+            {
+                connection.Open();
+                return InsertQuestion(connection, null, question);
+            }
+        }
 
-                    SELECT SCOPE_IDENTITY();";
-
-
-                using (SqlCommand command =
-                       new SqlCommand(
-                           query,
-                           connection))
+        public static int[] AddNewQuestions(IReadOnlyList<NewQuestion> questions, int? questionGenerationJobID = null)
+        {
+            if (questions == null) throw new ArgumentNullException(nameof(questions));
+            if (questions.Count == 0) return new int[0];
+            using (SqlConnection connection = new SqlConnection(clsDataAccessSettings.ConnectionString))
+            {
+                connection.Open();
+                using (SqlTransaction transaction = connection.BeginTransaction())
                 {
-                    command.Parameters.Add(
-                        "@QuestionText",
-                        SqlDbType.NVarChar,
-                        1000).Value =
-                        questionText;
-
-                    command.Parameters.Add(
-                        "@QuestionType",
-                        SqlDbType.NVarChar,
-                        20).Value =
-                        questionType;
-
-                    command.Parameters.Add(
-                        "@OptionA",
-                        SqlDbType.NVarChar,
-                        500).Value =
-                        optionA;
-
-                    command.Parameters.Add(
-                        "@OptionB",
-                        SqlDbType.NVarChar,
-                        500).Value =
-                        optionB;
-
-                    command.Parameters.Add(
-                        "@OptionC",
-                        SqlDbType.NVarChar,
-                        500).Value =
-                        string.IsNullOrWhiteSpace(optionC)
-                            ? (object)DBNull.Value
-                            : optionC;
-
-                    command.Parameters.Add(
-                        "@OptionD",
-                        SqlDbType.NVarChar,
-                        500).Value =
-                        string.IsNullOrWhiteSpace(optionD)
-                            ? (object)DBNull.Value
-                            : optionD;
-
-                    command.Parameters.Add(
-                        "@CorrectOption",
-                        SqlDbType.Char,
-                        1).Value =
-                        correctOption;
-
-                    command.Parameters.Add(
-                        "@Explanation",
-                        SqlDbType.NVarChar,
-                        2000).Value =
-                        string.IsNullOrWhiteSpace(explanation)
-                            ? (object)DBNull.Value
-                            : explanation;
-
-                    command.Parameters.Add(
-                        "@SourceDocumentID",
-                        SqlDbType.Int).Value =
-                        sourceDocumentID.HasValue
-                            ? (object)sourceDocumentID.Value
-                            : DBNull.Value;
-
-                    command.Parameters.Add(
-                        "@SourcePageNumber",
-                        SqlDbType.Int).Value =
-                        sourcePageNumber.HasValue
-                            ? (object)sourcePageNumber.Value
-                            : DBNull.Value;
-
-                    command.Parameters.Add(
-                        "@SourceEvidence",
-                        SqlDbType.NVarChar,
-                        4000).Value =
-                        string.IsNullOrWhiteSpace(sourceEvidence)
-                            ? (object)DBNull.Value
-                            : sourceEvidence;
-
-                    command.Parameters.Add(
-                        "@SourceChunkIndex",
-                        SqlDbType.Int).Value =
-                        sourceChunkIndex.HasValue
-                            ? (object)sourceChunkIndex.Value
-                            : DBNull.Value;
-
-                    command.Parameters.Add(
-                        "@ReviewStatus",
-                        SqlDbType.NVarChar,
-                        20).Value =
-                        string.IsNullOrWhiteSpace(reviewStatus)
-                            ? "Draft"
-                            : reviewStatus;
-
-                    connection.Open();
-
-                    object result =
-                        command.ExecuteScalar();
-
-                    if (result != null &&
-                        result != DBNull.Value)
+                    int[] ids = new int[questions.Count];
+                    for (int i = 0; i < questions.Count; i++)
                     {
-                        questionID =
-                            Convert.ToInt32(result);
+                        if (questions[i] == null) throw new ArgumentException("A question is missing.", nameof(questions));
+                        ids[i] = InsertQuestion(connection, transaction, questions[i]);
+                        if (ids[i] <= 0) throw new InvalidOperationException("Question could not be saved.");
                     }
+                    if (questionGenerationJobID.HasValue)
+                    {
+                        using (SqlCommand complete = new SqlCommand(@"
+                            UPDATE QuestionGenerationJobs
+                            SET Status = 'Completed', FinishedAt = SYSDATETIME(),
+                                GeneratedQuestionsCount = @Count, ErrorMessage = NULL
+                            WHERE QuestionGenerationJobID = @JobID AND Status = 'Processing';",
+                            connection, transaction))
+                        {
+                            complete.Parameters.Add("@Count", SqlDbType.Int).Value = ids.Length;
+                            complete.Parameters.Add("@JobID", SqlDbType.Int).Value = questionGenerationJobID.Value;
+                            if (complete.ExecuteNonQuery() != 1)
+                                throw new InvalidOperationException("Question generation job could not be completed.");
+                        }
+                    }
+                    transaction.Commit();
+                    return ids;
                 }
             }
+        }
 
-            return questionID;
+        private static int InsertQuestion(SqlConnection connection, SqlTransaction transaction, NewQuestion question)
+        {
+            const string query = @"
+                INSERT INTO QuestionBank
+                    (QuestionText, QuestionType, OptionA, OptionB, OptionC, OptionD,
+                     CorrectOption, Explanation, SourceDocumentID, SourcePageNumber,
+                     SourceEvidence, SourceChunkIndex, ReviewStatus)
+                VALUES
+                    (@QuestionText, @QuestionType, @OptionA, @OptionB, @OptionC, @OptionD,
+                     @CorrectOption, @Explanation, @SourceDocumentID, @SourcePageNumber,
+                     @SourceEvidence, @SourceChunkIndex, @ReviewStatus);
+                SELECT SCOPE_IDENTITY();";
+            using (SqlCommand command = new SqlCommand(query, connection, transaction))
+            {
+                command.Parameters.Add("@QuestionText", SqlDbType.NVarChar, 1000).Value = question.QuestionText;
+                command.Parameters.Add("@QuestionType", SqlDbType.NVarChar, 20).Value = question.QuestionType;
+                command.Parameters.Add("@OptionA", SqlDbType.NVarChar, 500).Value = question.OptionA;
+                command.Parameters.Add("@OptionB", SqlDbType.NVarChar, 500).Value = question.OptionB;
+                command.Parameters.Add("@OptionC", SqlDbType.NVarChar, 500).Value = OptionalText(question.OptionC);
+                command.Parameters.Add("@OptionD", SqlDbType.NVarChar, 500).Value = OptionalText(question.OptionD);
+                command.Parameters.Add("@CorrectOption", SqlDbType.Char, 1).Value = question.CorrectOption;
+                command.Parameters.Add("@Explanation", SqlDbType.NVarChar, 2000).Value = OptionalText(question.Explanation);
+                command.Parameters.Add("@SourceDocumentID", SqlDbType.Int).Value = (object)question.SourceDocumentID ?? DBNull.Value;
+                command.Parameters.Add("@SourcePageNumber", SqlDbType.Int).Value = (object)question.SourcePageNumber ?? DBNull.Value;
+                command.Parameters.Add("@SourceEvidence", SqlDbType.NVarChar, 4000).Value = OptionalText(question.SourceEvidence);
+                command.Parameters.Add("@SourceChunkIndex", SqlDbType.Int).Value = (object)question.SourceChunkIndex ?? DBNull.Value;
+                command.Parameters.Add("@ReviewStatus", SqlDbType.NVarChar, 20).Value =
+                    string.IsNullOrWhiteSpace(question.ReviewStatus) ? "Draft" : question.ReviewStatus;
+                return Convert.ToInt32(command.ExecuteScalar());
+            }
+        }
+
+        private static object OptionalText(string value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? (object)DBNull.Value : value;
         }
 
 

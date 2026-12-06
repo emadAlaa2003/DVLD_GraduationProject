@@ -17,6 +17,7 @@ namespace DVLD_DataAccess
         public string OptionB { get; set; }
         public string OptionC { get; set; }
         public string OptionD { get; set; }
+        public string SelectedOption { get; set; }
     }
 
     public sealed class OfficialExamStartResult
@@ -25,6 +26,7 @@ namespace DVLD_DataAccess
         public int TestAppointmentID { get; set; }
         public DateTime StartedAtUtc { get; set; }
         public DateTime DeadlineAtUtc { get; set; }
+        public bool IsResumed { get; set; }
         public List<OfficialExamCandidateQuestion> Questions { get; set; }
             = new List<OfficialExamCandidateQuestion>();
     }
@@ -40,7 +42,8 @@ namespace DVLD_DataAccess
             int requiredCorrectAnswers,
             int durationSeconds,
             int startEarlyMinutes,
-            int startLateMinutes)
+            int startLateMinutes,
+            int? sourceDocumentID = null)
         {
             if (testAppointmentID <= 0)
                 throw new ArgumentOutOfRangeException(nameof(testAppointmentID));
@@ -56,6 +59,8 @@ namespace DVLD_DataAccess
                 throw new ArgumentOutOfRangeException(nameof(startEarlyMinutes));
             if (startLateMinutes < 0 || startLateMinutes > 1440)
                 throw new ArgumentOutOfRangeException(nameof(startLateMinutes));
+            if (sourceDocumentID.HasValue && sourceDocumentID.Value <= 0)
+                throw new ArgumentOutOfRangeException(nameof(sourceDocumentID));
 
             using (SqlConnection connection = new SqlConnection(
                 clsDataAccessSettings.ConnectionString))
@@ -69,6 +74,36 @@ namespace DVLD_DataAccess
                 {
                     try
                     {
+                        // Take the attempt lock before the appointment lock, as
+                        // SubmitExam does. The unique appointment index also
+                        // serializes concurrent first-start requests.
+                        OfficialExamStartResult existing = null;
+                        string existingStatus = null;
+                        int existingPersonID = 0;
+                        using (SqlCommand cmd = new SqlCommand(@"
+SELECT ExamAttemptID, PersonID, Status, StartedAtUtc, DeadlineAtUtc
+FROM dbo.OfficialExamAttempts WITH (UPDLOCK, HOLDLOCK)
+WHERE TestAppointmentID = @AppointmentID;", connection, transaction))
+                        {
+                            cmd.Parameters.Add("@AppointmentID", SqlDbType.Int).Value = testAppointmentID;
+                            using (SqlDataReader reader = cmd.ExecuteReader(CommandBehavior.SingleRow))
+                            {
+                                if (reader.Read())
+                                {
+                                    existingPersonID = Convert.ToInt32(reader["PersonID"]);
+                                    existingStatus = reader["Status"].ToString();
+                                    existing = new OfficialExamStartResult
+                                    {
+                                        ExamAttemptID = Convert.ToInt64(reader["ExamAttemptID"]),
+                                        TestAppointmentID = testAppointmentID,
+                                        StartedAtUtc = Convert.ToDateTime(reader["StartedAtUtc"]),
+                                        DeadlineAtUtc = Convert.ToDateTime(reader["DeadlineAtUtc"]),
+                                        IsResumed = true
+                                    };
+                                }
+                            }
+                        }
+
                         const string eligibilitySql = @"
 SELECT TOP (1)
     A.ApplicantPersonID AS PersonID,
@@ -81,10 +116,6 @@ SELECT TOP (1)
         (SELECT 1 FROM dbo.Tests T
          WHERE T.TestAppointmentID = TA.TestAppointmentID)
          THEN 1 ELSE 0 END AS bit) AS HasRecordedTest,
-    CAST(CASE WHEN EXISTS
-        (SELECT 1 FROM dbo.OfficialExamAttempts EA
-         WHERE EA.TestAppointmentID = TA.TestAppointmentID)
-         THEN 1 ELSE 0 END AS bit) AS HasOfficialAttempt,
     CAST(CASE WHEN EXISTS
         (SELECT 1 FROM dbo.TestAppointments VA
          INNER JOIN dbo.Tests VT
@@ -131,14 +162,13 @@ WHERE TA.TestAppointmentID = @AppointmentID
                                 bool locked = Convert.ToBoolean(reader["IsLocked"]);
                                 bool alreadyTested = Convert.ToBoolean(
                                     reader["HasRecordedTest"]);
-                                bool alreadyStarted = Convert.ToBoolean(
-                                    reader["HasOfficialAttempt"]);
                                 bool passedVision = Convert.ToBoolean(
                                     reader["HasPassedVisionTest"]);
 
-                                if (testTypeID != 2 || applicationStatus != 1 ||
-                                    locked || alreadyTested || alreadyStarted ||
-                                    !passedVision)
+                                if (testTypeID != 2 || locked || alreadyTested ||
+                                    (existing == null && (applicationStatus != 1 || !passedVision)) ||
+                                    (existing != null &&
+                                     (existingStatus != "InProgress" || existingPersonID != personID)))
                                 {
                                     throw new InvalidOperationException(
                                         "This appointment is not eligible for a written exam.");
@@ -147,15 +177,24 @@ WHERE TA.TestAppointmentID = @AppointmentID
                                 // Existing AppointmentDate is local SQL Server time.
                                 // Configure the SQL Server time zone to match the
                                 // examination centre before real deployment.
-                                if (serverLocalNow < appointmentDate.AddMinutes(
+                                if (existing == null && (serverLocalNow < appointmentDate.AddMinutes(
                                         -startEarlyMinutes) ||
                                     serverLocalNow > appointmentDate.AddMinutes(
-                                        startLateMinutes))
+                                        startLateMinutes)))
                                 {
                                     throw new InvalidOperationException(
                                         "The appointment is outside its permitted start window.");
                                 }
                             }
+                        }
+
+                        if (existing != null)
+                        {
+                            // Includes expired InProgress attempts: the original
+                            // deadline lets the client submit without extra time.
+                            LoadCandidateQuestions(connection, transaction, existing);
+                            transaction.Commit();
+                            return existing;
                         }
 
                         // Freeze the scoring policy and deadline at exam start.
@@ -232,6 +271,11 @@ FROM
     FROM dbo.QuestionBank Q
     WHERE Q.ReviewStatus = N'Approved'
       AND ISNULL(Q.IsActive, 1) = 1
+      AND (@SourceDocumentID IS NULL OR
+          (Q.SourceDocumentID = @SourceDocumentID AND EXISTS
+           (SELECT 1 FROM dbo.KnowledgeDocuments D
+            WHERE D.DocumentID = @SourceDocumentID
+              AND D.IsActive = 1 AND D.ProcessingStatus = N'Ready')))
       AND NULLIF(LTRIM(RTRIM(Q.QuestionText)), N'') IS NOT NULL
       AND NULLIF(LTRIM(RTRIM(Q.OptionA)), N'') IS NOT NULL
       AND NULLIF(LTRIM(RTRIM(Q.OptionB)), N'') IS NOT NULL
@@ -255,6 +299,9 @@ FROM
                                 .Value = result.ExamAttemptID;
                             cmd.Parameters.Add("@QuestionCount", SqlDbType.Int)
                                 .Value = questionCount;
+                            cmd.Parameters.Add("@SourceDocumentID", SqlDbType.Int)
+                                .Value = sourceDocumentID.HasValue
+                                    ? (object)sourceDocumentID.Value : DBNull.Value;
 
                             int inserted = cmd.ExecuteNonQuery();
                             if (inserted != questionCount)
@@ -267,41 +314,7 @@ FROM
                             }
                         }
 
-                        const string safeQuestionsSql = @"
-SELECT ExamQuestionID, QuestionNumber, QuestionType, QuestionText,
-       OptionA, OptionB, OptionC, OptionD
-FROM dbo.OfficialExamQuestions
-WHERE ExamAttemptID = @AttemptID
-ORDER BY QuestionNumber;";
-
-                        using (SqlCommand cmd = new SqlCommand(
-                            safeQuestionsSql, connection, transaction))
-                        {
-                            cmd.Parameters.Add("@AttemptID", SqlDbType.BigInt)
-                                .Value = result.ExamAttemptID;
-
-                            using (SqlDataReader reader = cmd.ExecuteReader())
-                            {
-                                while (reader.Read())
-                                {
-                                    result.Questions.Add(new OfficialExamCandidateQuestion
-                                    {
-                                        ExamQuestionID = Convert.ToInt64(
-                                            reader["ExamQuestionID"]),
-                                        QuestionNumber = Convert.ToInt16(
-                                            reader["QuestionNumber"]),
-                                        QuestionType = reader["QuestionType"].ToString(),
-                                        QuestionText = reader["QuestionText"].ToString(),
-                                        OptionA = reader["OptionA"].ToString(),
-                                        OptionB = reader["OptionB"].ToString(),
-                                        OptionC = reader["OptionC"] == DBNull.Value
-                                            ? null : reader["OptionC"].ToString(),
-                                        OptionD = reader["OptionD"] == DBNull.Value
-                                            ? null : reader["OptionD"].ToString()
-                                    });
-                                }
-                            }
-                        }
+                        LoadCandidateQuestions(connection, transaction, result);
 
                         transaction.Commit();
                         return result;
@@ -313,6 +326,43 @@ ORDER BY QuestionNumber;";
                     }
                 }
             }
+        }
+
+        private static void LoadCandidateQuestions(
+            SqlConnection connection, SqlTransaction transaction,
+            OfficialExamStartResult result)
+        {
+            const string query = @"
+SELECT ExamQuestionID, QuestionNumber, QuestionType, QuestionText,
+       OptionA, OptionB, OptionC, OptionD, SelectedOption
+FROM dbo.OfficialExamQuestions
+WHERE ExamAttemptID = @AttemptID
+ORDER BY QuestionNumber;";
+            using (SqlCommand cmd = new SqlCommand(query, connection, transaction))
+            {
+                cmd.Parameters.Add("@AttemptID", SqlDbType.BigInt).Value = result.ExamAttemptID;
+                using (SqlDataReader reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        result.Questions.Add(new OfficialExamCandidateQuestion
+                        {
+                            ExamQuestionID = Convert.ToInt64(reader["ExamQuestionID"]),
+                            QuestionNumber = Convert.ToInt16(reader["QuestionNumber"]),
+                            QuestionType = reader["QuestionType"].ToString(),
+                            QuestionText = reader["QuestionText"].ToString(),
+                            OptionA = reader["OptionA"].ToString(),
+                            OptionB = reader["OptionB"].ToString(),
+                            OptionC = reader["OptionC"] == DBNull.Value ? null : reader["OptionC"].ToString(),
+                            OptionD = reader["OptionD"] == DBNull.Value ? null : reader["OptionD"].ToString(),
+                            SelectedOption = reader["SelectedOption"] == DBNull.Value
+                                ? null : reader["SelectedOption"].ToString()
+                        });
+                    }
+                }
+            }
+            if (result.Questions.Count == 0)
+                throw new InvalidOperationException("The exam attempt has no question snapshot.");
         }
     }
 }

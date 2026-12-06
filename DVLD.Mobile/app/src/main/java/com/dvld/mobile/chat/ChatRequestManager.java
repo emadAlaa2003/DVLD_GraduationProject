@@ -61,6 +61,15 @@ public final class ChatRequestManager {
     /** Rebinding the same citizen preserves both history and any background request. */
     public synchronized void bindCitizen(int citizenId) {
         if (citizenId <= 0 || (personId != null && personId == citizenId)) return;
+        resetCitizen(citizenId);
+    }
+
+    /** Forget the conversation and invalidate late callbacks when authentication expires. */
+    public synchronized void clearCitizen() {
+        resetCitizen(null);
+    }
+
+    private void resetCitizen(Integer citizenId) {
         personId = citizenId;
         conversationGeneration++;
         ChatRepository.RequestHandle previousRequest = activeRequest;

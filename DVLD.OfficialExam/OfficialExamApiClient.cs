@@ -268,6 +268,8 @@ namespace DVLD.OfficialExam
 
         public string deadlineAtUtc { get; set; }
 
+        public bool isResumed { get; set; }
+
         public List<ExamQuestion> questions { get; set; }
     }
 
@@ -310,6 +312,9 @@ namespace DVLD.OfficialExam
         public string optionC { get; set; }
 
         public string optionD { get; set; }
+
+        // Only the candidate's own saved choice, never the answer key.
+        public string selectedOption { get; set; }
     }
 
     internal sealed class ApiErrorResponse

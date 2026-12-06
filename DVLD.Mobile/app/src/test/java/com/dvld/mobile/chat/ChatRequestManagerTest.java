@@ -353,6 +353,25 @@ public class ChatRequestManagerTest {
         assertTrue(manager.getHistory().isEmpty());
         assertFalse(manager.isLoading());
     }
+    @Test public void expiredSessionCancelsRequestAndRejectsLateAnswerForSameCitizen() {
+        manager.bindCitizen(100);
+        manager.ask("old session question");
+        ChatRepository.ChatCallback stale = repository.callback;
+        manager.clearCitizen();
+        assertEquals(1, repository.cancellations);
+        assertTrue(manager.getHistory().isEmpty());
+        assertFalse(manager.isLoading());
+        manager.bindCitizen(100);
+        manager.ask("new session question");
+        stale.onSuccess(answer);
+        assertEquals(1, manager.getHistory().size());
+        assertEquals("new session question", manager.getHistory().get(0).getQuestion());
+        assertEquals(ChatRequestManager.State.LOADING, manager.getHistory().get(0).getState());
+        assertEquals(0, notifications);
+        repository.callback.onSuccess(answer);
+        assertEquals(ChatRequestManager.State.SUCCESS, manager.getHistory().get(0).getState());
+    }
+
     private ChatRequestManager.CompletionNotifier notifier() {
         return new ChatRequestManager.CompletionNotifier() {
             @Override public void onAnswerReady() { notifications++; }

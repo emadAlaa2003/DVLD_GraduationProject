@@ -11,7 +11,8 @@ namespace DVLD.Api.Services
         public static async Task<int> ProcessAsync(
             int documentID,
             int multipleChoiceCount,
-            int trueFalseCount)
+            int trueFalseCount,
+            int questionGenerationJobID)
         {
             int totalQuestions =
                 multipleChoiceCount +
@@ -205,18 +206,23 @@ namespace DVLD.Api.Services
             }
 
 
-            foreach (PendingGeneratedQuestion pending
-                     in pendingQuestions)
+            // Generation happens before opening the short database transaction.
+            List<clsQuestionBank> drafts = new List<clsQuestionBank>();
+            foreach (PendingGeneratedQuestion pending in pendingQuestions)
             {
-                SaveQuestion(
-                    pending.Question,
-                    documentID,
-                    pending.SourcePageNumber,
-                    pending.SourceChunkIndex);
+                GeneratedQuestion question = pending.Question;
+                if (!Enum.TryParse(question.QuestionType, out clsQuestionBank.enQuestionType type))
+                    throw new InvalidOperationException("Unsupported generated question type.");
+                drafts.Add(new clsQuestionBank(documentID, pending.SourcePageNumber,
+                    question.SourceEvidence, pending.SourceChunkIndex)
+                {
+                    QuestionText = question.QuestionText, QuestionType = type,
+                    OptionA = question.OptionA, OptionB = question.OptionB,
+                    OptionC = question.OptionC, OptionD = question.OptionD,
+                    CorrectOption = question.CorrectOption, Explanation = question.Explanation
+                });
             }
-
-
-            return pendingQuestions.Count;
+            return clsQuestionBank.AddNewQuestions(drafts, questionGenerationJobID);
         }
 
 
@@ -393,37 +399,6 @@ namespace DVLD.Api.Services
 
 
             return result;
-        }
-
-
-        private static void SaveQuestion(
-            GeneratedQuestion question,
-            int sourceDocumentID,
-            int sourcePageNumber,
-            int sourceChunkIndex)
-        {
-            int questionID =
-                clsQuestionBank.AddNewQuestion(
-                    question.QuestionText,
-                    question.QuestionType,
-                    question.OptionA,
-                    question.OptionB,
-                    question.OptionC,
-                    question.OptionD,
-                    question.CorrectOption,
-                    question.Explanation,
-                    sourceDocumentID,
-                    sourcePageNumber,
-                    question.SourceEvidence,
-                    sourceChunkIndex,
-                    reviewStatus: "Draft");
-
-
-            if (questionID <= 0)
-            {
-                throw new InvalidOperationException(
-                    "Question could not be saved.");
-            }
         }
 
 

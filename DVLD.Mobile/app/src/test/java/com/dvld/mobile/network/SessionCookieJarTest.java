@@ -15,6 +15,21 @@ public class SessionCookieJarTest {
     private final HttpUrl url = HttpUrl.get("http://127.0.0.1:5277/api/mobile-auth/login");
 
     @Test
+    public void clearRemovesAllAuthenticationChunksAndAllowsFreshLogin() {
+        SessionCookieJar jar = new SessionCookieJar();
+        jar.saveFromResponse(url, Arrays.asList(
+                Cookie.parse(url, "DVLD.MobileAuth=chunks-2; Path=/"),
+                Cookie.parse(url, "DVLD.MobileAuthC1=old-one; Path=/"),
+                Cookie.parse(url, "DVLD.MobileAuthC2=old-two; Path=/")));
+        jar.clear();
+        assertTrue(jar.loadForRequest(url.resolve("/api/people")).isEmpty());
+        jar.saveFromResponse(url, Collections.singletonList(
+                Cookie.parse(url, "DVLD.MobileAuth=fresh-session; Path=/")));
+        assertEquals(1, jar.loadForRequest(url).size());
+        assertEquals("fresh-session", jar.loadForRequest(url).get(0).value());
+    }
+
+    @Test
     public void retainsChunkedAuthCookiesAndReplacesTheirValues() {
         SessionCookieJar jar = new SessionCookieJar();
         jar.saveFromResponse(url, Arrays.asList(

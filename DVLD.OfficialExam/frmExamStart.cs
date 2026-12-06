@@ -25,7 +25,7 @@ namespace DVLD.OfficialExam
         private void LoadExamInstructions()
         {
             lblInstructions.Text =
-                "١. يتكوّن الامتحان من ٥ أسئلة، والمدة المحددة ١٥ دقيقة." +
+                "١. يحدد الموظف عدد الأسئلة ومصدرها ومدة الامتحان." +
                 Environment.NewLine +
                 "٢. يبدأ احتساب الوقت بمجرد بدء الامتحان." +
                 Environment.NewLine +
