@@ -141,7 +141,9 @@ public class TestAppointmentDetailsActivity extends AppCompatActivity {
         switch (error) {
             case NETWORK: text = R.string.login_network_error; break;
             case NOT_FOUND: text = R.string.test_appointment_details_not_found; break;
-            case UNAUTHORIZED: text = R.string.dashboard_session_expired; break;
+            case UNAUTHORIZED:
+                SessionExpiredHandler.redirectToLogin(this);
+                return;
             case FORBIDDEN: text = R.string.dashboard_forbidden; break;
             default: text = R.string.test_appointment_details_server_error; break;
         }

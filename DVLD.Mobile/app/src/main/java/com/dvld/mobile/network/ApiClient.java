@@ -60,6 +60,12 @@ public final class ApiClient {
                 .create(ChatApiService.class);
     }
 
+    public static void clearSession() {
+        Holder.HTTP_CLIENT.dispatcher().cancelAll();
+        Holder.CHAT_HTTP_CLIENT.dispatcher().cancelAll();
+        ((SessionCookieJar) Holder.HTTP_CLIENT.cookieJar()).clear();
+    }
+
     public static MobileAuthApiService getAuthService() {
         return Holder.AUTH_SERVICE;
     }

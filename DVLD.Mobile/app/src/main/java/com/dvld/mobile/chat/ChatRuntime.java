@@ -26,6 +26,7 @@ public final class ChatRuntime {
     private final Context applicationContext;
     private final ChatRequestManager manager;
     private boolean permissionPrompted;
+    private boolean sessionExpired;
     private Integer personId;
     private String fullName;
     private String username;
@@ -54,13 +55,24 @@ public final class ChatRuntime {
     /** Called immediately after real authentication, before opening the Dashboard. */
     public void onAuthenticatedCitizen(int citizenId, String citizenFullName, String citizenUsername) {
         if (citizenId <= 0) return;
+        sessionExpired = false;
         personId = citizenId;
         fullName = citizenFullName;
         username = citizenUsername;
         manager.bindCitizen(citizenId);
     }
 
+    public void onSessionExpired() {
+        sessionExpired = true;
+        personId = null;
+        fullName = null;
+        username = null;
+        manager.clearCitizen();
+        clearNotification();
+    }
+
     public void rememberDashboard(Intent incoming) {
+        if (sessionExpired) return;
         if (!incoming.hasExtra(DashboardActivity.EXTRA_PERSON_ID)) return;
         int incomingPersonId = incoming.getIntExtra(DashboardActivity.EXTRA_PERSON_ID, -1);
         // A stale Activity/notification Intent must not restore a previous account.

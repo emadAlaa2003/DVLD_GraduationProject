@@ -248,99 +248,66 @@ namespace DVLD_Buisness
 
         public clsLicense RenewLicense(string Notes, int CreatedByUserID)
         {
-
-            //First Create Applicaiton 
-            clsApplication Application = new clsApplication();
-
-            Application.ApplicantPersonID = this.DriverInfo.PersonID;
-            Application.ApplicationDate = DateTime.Now;
-            Application.ApplicationTypeID = (int)clsApplication.enApplicationType.RenewDrivingLicense;
-            Application.ApplicationStatus = clsApplication.enApplicationStatus.Completed;
-            Application.LastStatusDate = DateTime.Now;
-            Application.PaidFees = clsApplicationType.Find((int)clsApplication.enApplicationType.RenewDrivingLicense).Fees;
-            Application.CreatedByUserID = CreatedByUserID;
-
-            if (!Application.Save())
-            {
-                return null;
-            }
-
-            clsLicense NewLicense = new clsLicense();
-
-            NewLicense.ApplicationID = Application.ApplicationID;
-            NewLicense.DriverID = this.DriverID;
-            NewLicense.LicenseClass = this.LicenseClass;
-            NewLicense.IssueDate = DateTime.Now;
-
-            int DefaultValidityLength = this.LicenseClassIfo.DefaultValidityLength;
-
-            NewLicense.ExpirationDate = DateTime.Now.AddYears(DefaultValidityLength);
-            NewLicense.Notes = Notes;
-            NewLicense.PaidFees = this.LicenseClassIfo.ClassFees;
-            NewLicense.IsActive = true;
-            NewLicense.IssueReason = clsLicense.enIssueReason.Renew;
-            NewLicense.CreatedByUserID = CreatedByUserID;
-
-
-            if (!NewLicense.Save())
-            {
-                return null;
-            }
-
-            //we need to deactivate the old License.
-            DeactivateCurrentLicense();
-
-            return NewLicense;    
+            DateTime issuedAt = DateTime.Now;
+            return IssueSuccessor(
+                clsApplication.enApplicationType.RenewDrivingLicense,
+                enIssueReason.Renew, issuedAt,
+                issuedAt.AddYears(this.LicenseClassIfo.DefaultValidityLength),
+                Notes, this.LicenseClassIfo.ClassFees, CreatedByUserID);
         }
 
         public clsLicense Replace(enIssueReason IssueReason, int CreatedByUserID)
         {
+            if (IssueReason != enIssueReason.DamagedReplacement &&
+                IssueReason != enIssueReason.LostReplacement)
+                throw new ArgumentOutOfRangeException(nameof(IssueReason));
 
+            clsApplication.enApplicationType applicationType =
+                IssueReason == enIssueReason.DamagedReplacement
+                    ? clsApplication.enApplicationType.ReplaceDamagedDrivingLicense
+                    : clsApplication.enApplicationType.ReplaceLostDrivingLicense;
+            return IssueSuccessor(applicationType, IssueReason, DateTime.Now,
+                this.ExpirationDate, this.Notes, 0, CreatedByUserID);
+        }
 
-            //First Create Applicaiton 
-            clsApplication Application = new clsApplication();
-
-            Application.ApplicantPersonID = this.DriverInfo.PersonID;
-            Application.ApplicationDate = DateTime.Now;
-
-            Application.ApplicationTypeID = (IssueReason == enIssueReason.DamagedReplacement) ? 
-                (int)clsApplication.enApplicationType.ReplaceDamagedDrivingLicense : 
-                (int)clsApplication.enApplicationType.ReplaceLostDrivingLicense; 
-
-            Application.ApplicationStatus = clsApplication.enApplicationStatus.Completed;
-            Application.LastStatusDate = DateTime.Now;
-            Application.PaidFees = clsApplicationType.Find(Application.ApplicationTypeID).Fees;
-            Application.CreatedByUserID = CreatedByUserID;
-
-            if (!Application.Save())
-            {
+        private clsLicense IssueSuccessor(
+            clsApplication.enApplicationType applicationType, enIssueReason issueReason,
+            DateTime issuedAt, DateTime expiresAt, string notes, float licenseFees,
+            int createdByUserID)
+        {
+            clsApplicationType type = clsApplicationType.Find((int)applicationType);
+            if (type == null)
                 return null;
-            }
 
-            clsLicense NewLicense = new clsLicense();
-
-            NewLicense.ApplicationID = Application.ApplicationID;
-            NewLicense.DriverID = this.DriverID;
-            NewLicense.LicenseClass = this.LicenseClass;
-            NewLicense.IssueDate = DateTime.Now;
-            NewLicense.ExpirationDate = this.ExpirationDate;
-            NewLicense.Notes = this.Notes;
-            NewLicense.PaidFees = 0;// no fees for the license because it's a replacement.
-            NewLicense.IsActive = true;
-            NewLicense.IssueReason = IssueReason;
-            NewLicense.CreatedByUserID = CreatedByUserID;
-
-
-
-            if (!NewLicense.Save())
+            // Construct before saving; no additional database reads after commit.
+            clsLicense successor = new clsLicense
             {
+                DriverID = this.DriverID,
+                DriverInfo = this.DriverInfo,
+                LicenseClass = this.LicenseClass,
+                LicenseClassIfo = this.LicenseClassIfo,
+                IssueDate = issuedAt,
+                ExpirationDate = expiresAt,
+                Notes = notes,
+                PaidFees = licenseFees,
+                IsActive = true,
+                IssueReason = issueReason,
+                CreatedByUserID = createdByUserID
+            };
+
+            int applicationID;
+            int licenseID = clsLicenseData.IssueSuccessorLicense(
+                this.LicenseID, this.DriverID, this.LicenseClass, (int)applicationType,
+                type.Fees, issuedAt, expiresAt, notes, licenseFees, (byte)issueReason,
+                createdByUserID, out applicationID);
+            if (licenseID <= 0)
                 return null;
-            }
 
-            //we need to deactivate the old License.
-            DeactivateCurrentLicense();
-
-            return NewLicense;
+            successor.ApplicationID = applicationID;
+            successor.LicenseID = licenseID;
+            successor.Mode = enMode.Update;
+            this.IsActive = false;
+            return successor;
         }
         public static int GetLicenseIDByApplicationID(int ApplicationID)
         {

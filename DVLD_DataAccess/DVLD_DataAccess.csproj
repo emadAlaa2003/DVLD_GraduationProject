@@ -30,6 +30,7 @@
 		<Compile Include="clsMobileUserData.cs" />
 		<Compile Include="clsOfficialExamData.cs" />
 		<Compile Include="clsOfficialExamSessionData.cs" />
+		<Compile Include="clsOfficialExamSettingsData.cs" />
 		<Compile Include="clsOfficialExamStartData.cs" />
 		<Compile Include="clsQuestionBankData.cs" />
 		<Compile Include="clsQuestionGenerationJobData.cs" />

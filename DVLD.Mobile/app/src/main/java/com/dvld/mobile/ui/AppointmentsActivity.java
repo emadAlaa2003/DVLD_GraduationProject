@@ -249,7 +249,9 @@ public class AppointmentsActivity extends AppCompatActivity {
         switch (error) {
             case NETWORK: message = R.string.login_network_error; break;
             case NOT_FOUND: message = R.string.appointments_not_found; break;
-            case UNAUTHORIZED: message = R.string.dashboard_session_expired; break;
+            case UNAUTHORIZED:
+                SessionExpiredHandler.redirectToLogin(this);
+                return;
             case FORBIDDEN: message = R.string.dashboard_forbidden; break;
             default: message = R.string.appointments_server_error; break;
         }

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Data;
+using System.Collections.Generic;
 using DVLD_DataAccess;
 
 namespace DVLD_Buisness
@@ -54,6 +55,46 @@ namespace DVLD_Buisness
             CreatedAt = DateTime.MinValue;
             IsActive = true;
             Mode = enMode.AddNew;
+        }
+
+        // Generated drafts retain their original document/page/chunk evidence.
+        public clsQuestionBank(int sourceDocumentID, int sourcePageNumber,
+            string sourceEvidence, int sourceChunkIndex) : this()
+        {
+            SourceDocumentID = sourceDocumentID;
+            SourcePageNumber = sourcePageNumber;
+            SourceEvidence = sourceEvidence;
+            SourceChunkIndex = sourceChunkIndex;
+        }
+
+        public static int AddNewQuestions(IReadOnlyList<clsQuestionBank> questions, int? questionGenerationJobID = null)
+        {
+            if (questions == null) throw new ArgumentNullException(nameof(questions));
+            List<clsQuestionBankData.NewQuestion> records = new List<clsQuestionBankData.NewQuestion>();
+            foreach (clsQuestionBank question in questions)
+            {
+                if (question == null || question.Mode != enMode.AddNew)
+                    throw new ArgumentException("The batch must contain only new questions.", nameof(questions));
+                question.ValidateAndNormalize();
+                records.Add(new clsQuestionBankData.NewQuestion
+                {
+                    QuestionText = question.QuestionText, QuestionType = question.QuestionType.ToString(),
+                    OptionA = question.OptionA, OptionB = question.OptionB,
+                    OptionC = question.OptionC, OptionD = question.OptionD,
+                    CorrectOption = question.CorrectOption, Explanation = question.Explanation,
+                    SourceDocumentID = question.SourceDocumentID, SourcePageNumber = question.SourcePageNumber,
+                    SourceEvidence = question.SourceEvidence, SourceChunkIndex = question.SourceChunkIndex,
+                    ReviewStatus = "Draft"
+                });
+            }
+            // Assign identities only after the entire SQL transaction commits.
+            int[] ids = clsQuestionBankData.AddNewQuestions(records, questionGenerationJobID);
+            for (int i = 0; i < questions.Count; i++)
+            {
+                questions[i].QuestionID = ids[i];
+                questions[i].Mode = enMode.Update;
+            }
+            return ids.Length;
         }
 
         // يتم استدعاؤه فقط من Find للسؤال المحفوظ في قاعدة البيانات.

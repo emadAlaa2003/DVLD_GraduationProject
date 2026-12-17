@@ -25,6 +25,7 @@ import com.dvld.mobile.repository.AuthRepository;
 import com.dvld.mobile.ui.DashboardActivity;
 
 public class MainActivity extends AppCompatActivity {
+    public static final String EXTRA_SESSION_EXPIRED = "sessionExpired";
 
     private TextInputLayout usernameLayout;
     private TextInputLayout passwordLayout;
@@ -49,6 +50,10 @@ public class MainActivity extends AppCompatActivity {
             return insets;
         });
         setupLoginForm();
+        if (getIntent().getBooleanExtra(EXTRA_SESSION_EXPIRED, false)) {
+            loginError.setText(R.string.dashboard_session_expired);
+            loginError.setVisibility(View.VISIBLE);
+        }
     }
 
     private void setupLoginForm() {

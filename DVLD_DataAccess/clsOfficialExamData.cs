@@ -18,6 +18,7 @@ namespace DVLD_DataAccess
         public bool IsLocked { get; set; }
         public bool HasRecordedTest { get; set; }
         public bool HasOfficialAttempt { get; set; }
+        public bool HasInProgressOfficialAttempt { get; set; }
         public bool HasPassedVisionTest { get; set; }
     }
 
@@ -56,6 +57,11 @@ namespace DVLD_DataAccess
                         SELECT 1 FROM dbo.OfficialExamAttempts AS EA
                         WHERE EA.TestAppointmentID = TA.TestAppointmentID
                     ) THEN 1 ELSE 0 END AS bit) AS HasOfficialAttempt,
+                    CAST(CASE WHEN EXISTS (
+                        SELECT 1 FROM dbo.OfficialExamAttempts AS EA
+                        WHERE EA.TestAppointmentID = TA.TestAppointmentID
+                          AND EA.Status = N'InProgress'
+                    ) THEN 1 ELSE 0 END AS bit) AS HasInProgressOfficialAttempt,
                     CAST(CASE WHEN EXISTS (
                         SELECT 1
                         FROM dbo.TestAppointments AS VA
@@ -103,6 +109,7 @@ namespace DVLD_DataAccess
                             IsLocked = Convert.ToBoolean(reader["IsLocked"]),
                             HasRecordedTest = Convert.ToBoolean(reader["HasRecordedTest"]),
                             HasOfficialAttempt = Convert.ToBoolean(reader["HasOfficialAttempt"]),
+                            HasInProgressOfficialAttempt = Convert.ToBoolean(reader["HasInProgressOfficialAttempt"]),
                             HasPassedVisionTest = Convert.ToBoolean(reader["HasPassedVisionTest"])
                         });
                     }
@@ -136,6 +143,11 @@ namespace DVLD_DataAccess
                         SELECT 1 FROM dbo.OfficialExamAttempts AS EA
                         WHERE EA.TestAppointmentID = TA.TestAppointmentID
                     ) THEN 1 ELSE 0 END AS bit) AS HasOfficialAttempt,
+                    CAST(CASE WHEN EXISTS (
+                        SELECT 1 FROM dbo.OfficialExamAttempts AS EA
+                        WHERE EA.TestAppointmentID = TA.TestAppointmentID
+                          AND EA.Status = N'InProgress'
+                    ) THEN 1 ELSE 0 END AS bit) AS HasInProgressOfficialAttempt,
                     CAST(CASE WHEN EXISTS (
                         SELECT 1
                         FROM dbo.TestAppointments AS VA
@@ -185,6 +197,7 @@ namespace DVLD_DataAccess
                         IsLocked = Convert.ToBoolean(reader["IsLocked"]),
                         HasRecordedTest = Convert.ToBoolean(reader["HasRecordedTest"]),
                         HasOfficialAttempt = Convert.ToBoolean(reader["HasOfficialAttempt"]),
+                        HasInProgressOfficialAttempt = Convert.ToBoolean(reader["HasInProgressOfficialAttempt"]),
                         HasPassedVisionTest = Convert.ToBoolean(reader["HasPassedVisionTest"])
                     };
                 }

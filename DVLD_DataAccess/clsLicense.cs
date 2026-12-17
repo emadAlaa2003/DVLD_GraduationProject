@@ -14,6 +14,91 @@ namespace DVLD_DataAccess
 {
     public class clsLicenseData
     {
+        // One connection/transaction keeps the application, successor and old license consistent.
+        public static int IssueSuccessorLicense(
+            int oldLicenseID, int driverID, int licenseClass, int applicationTypeID,
+            float applicationFees, DateTime issueDate, DateTime expirationDate,
+            string notes, float licenseFees, byte issueReason, int createdByUserID,
+            out int applicationID)
+        {
+            applicationID = -1;
+            using (SqlConnection connection = new SqlConnection(clsDataAccessSettings.ConnectionString))
+            {
+                connection.Open();
+                using (SqlTransaction transaction = connection.BeginTransaction(IsolationLevel.Serializable))
+                {
+                    int personID;
+                    using (SqlCommand current = new SqlCommand(@"
+                        SELECT D.PersonID
+                        FROM Licenses L WITH (UPDLOCK, HOLDLOCK)
+                        INNER JOIN Drivers D ON D.DriverID = L.DriverID
+                        WHERE L.LicenseID = @OldLicenseID AND L.IsActive = 1
+                          AND L.DriverID = @DriverID AND L.LicenseClass = @LicenseClass;",
+                        connection, transaction))
+                    {
+                        current.Parameters.AddWithValue("@OldLicenseID", oldLicenseID);
+                        current.Parameters.AddWithValue("@DriverID", driverID);
+                        current.Parameters.AddWithValue("@LicenseClass", licenseClass);
+                        object result = current.ExecuteScalar();
+                        if (result == null || result == DBNull.Value)
+                            return -1; // Disposing rolls back; another request may have replaced it.
+                        personID = Convert.ToInt32(result);
+                    }
+
+                    int newApplicationID;
+                    using (SqlCommand application = new SqlCommand(@"
+                        INSERT INTO Applications
+                            (ApplicantPersonID, ApplicationDate, ApplicationTypeID,
+                             ApplicationStatus, LastStatusDate, PaidFees, CreatedByUserID)
+                        VALUES (@PersonID, @IssueDate, @ApplicationTypeID, 3,
+                                @IssueDate, @PaidFees, @CreatedByUserID);
+                        SELECT SCOPE_IDENTITY();", connection, transaction))
+                    {
+                        application.Parameters.AddWithValue("@PersonID", personID);
+                        application.Parameters.AddWithValue("@IssueDate", issueDate);
+                        application.Parameters.AddWithValue("@ApplicationTypeID", applicationTypeID);
+                        application.Parameters.AddWithValue("@PaidFees", applicationFees);
+                        application.Parameters.AddWithValue("@CreatedByUserID", createdByUserID);
+                        newApplicationID = Convert.ToInt32(application.ExecuteScalar());
+                    }
+
+                    int newLicenseID;
+                    using (SqlCommand license = new SqlCommand(@"
+                        INSERT INTO Licenses
+                            (ApplicationID, DriverID, LicenseClass, IssueDate, ExpirationDate,
+                             Notes, PaidFees, IsActive, IssueReason, CreatedByUserID)
+                        VALUES (@ApplicationID, @DriverID, @LicenseClass, @IssueDate,
+                                @ExpirationDate, @Notes, @PaidFees, 1, @IssueReason, @CreatedByUserID);
+                        SELECT SCOPE_IDENTITY();", connection, transaction))
+                    {
+                        license.Parameters.AddWithValue("@ApplicationID", newApplicationID);
+                        license.Parameters.AddWithValue("@DriverID", driverID);
+                        license.Parameters.AddWithValue("@LicenseClass", licenseClass);
+                        license.Parameters.AddWithValue("@IssueDate", issueDate);
+                        license.Parameters.AddWithValue("@ExpirationDate", expirationDate);
+                        license.Parameters.AddWithValue("@Notes", string.IsNullOrEmpty(notes) ? (object)DBNull.Value : notes);
+                        license.Parameters.AddWithValue("@PaidFees", licenseFees);
+                        license.Parameters.AddWithValue("@IssueReason", issueReason);
+                        license.Parameters.AddWithValue("@CreatedByUserID", createdByUserID);
+                        newLicenseID = Convert.ToInt32(license.ExecuteScalar());
+                    }
+
+                    using (SqlCommand deactivate = new SqlCommand(@"
+                        UPDATE Licenses SET IsActive = 0
+                        WHERE LicenseID = @OldLicenseID AND IsActive = 1;", connection, transaction))
+                    {
+                        deactivate.Parameters.AddWithValue("@OldLicenseID", oldLicenseID);
+                        if (deactivate.ExecuteNonQuery() != 1)
+                            throw new InvalidOperationException("The original license could not be deactivated.");
+                    }
+
+                    transaction.Commit();
+                    applicationID = newApplicationID;
+                    return newLicenseID;
+                }
+            }
+        }
+
         public static bool GetLicenseInfoByID(
             int LicenseID,
             ref int ApplicationID,

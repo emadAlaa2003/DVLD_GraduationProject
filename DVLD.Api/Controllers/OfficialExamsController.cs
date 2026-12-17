@@ -82,22 +82,30 @@ namespace DVLD.Api.Controllers
             int? early = _configuration.GetValue<int?>("OfficialExam:StartEarlyMinutes");
             int? late = _configuration.GetValue<int?>("OfficialExam:StartLateMinutes");
 
-            if (!count.HasValue || !pass.HasValue || !duration.HasValue ||
-                !early.HasValue || !late.HasValue ||
-                count.Value < 1 || count.Value > 200 ||
-                pass.Value < 1 || pass.Value > count.Value ||
-                duration.Value < 1 || duration.Value > 86400 ||
-                early.Value < 0 || early.Value > 1440 ||
-                late.Value < 0 || late.Value > 1440)
-            {
-                return StatusCode(503, new
-                {
-                    message = "Official exam policy is not configured or is invalid."
-                });
-            }
-
             try
             {
+                clsOfficialExamSettings settings = clsOfficialExamSettings.Find();
+                if (settings != null)
+                {
+                    count = settings.QuestionCount;
+                    pass = settings.RequiredCorrectAnswers;
+                    duration = settings.DurationSeconds;
+                }
+
+                if (!count.HasValue || !pass.HasValue || !duration.HasValue ||
+                    !early.HasValue || !late.HasValue ||
+                    count.Value < 1 || count.Value > 200 ||
+                    pass.Value < 1 || pass.Value > count.Value ||
+                    duration.Value < 1 || duration.Value > 86400 ||
+                    early.Value < 0 || early.Value > 1440 ||
+                    late.Value < 0 || late.Value > 1440)
+                {
+                    return StatusCode(503, new
+                    {
+                        message = "Official exam policy is not configured or is invalid."
+                    });
+                }
+
                 clsOfficialExamStart.StartResult result =
                     clsOfficialExamStart.StartByNationalNo(
                         request.NationalNo,
@@ -105,7 +113,8 @@ namespace DVLD.Api.Controllers
                         pass.Value,
                         duration.Value,
                         early.Value,
-                        late.Value);
+                        late.Value,
+                        settings?.SourceDocumentID);
 
                 return Ok(result);
             }

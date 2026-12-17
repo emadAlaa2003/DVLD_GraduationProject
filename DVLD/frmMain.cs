@@ -143,13 +143,145 @@ namespace DVLD
         public frmMain(frmLogin frm)
         {
             InitializeComponent();
+            ConfigureOfficialExamSettingsMenu();
+
+            this.Shown += (s, e) => CenterWelcomePanel();
+            this.Resize += (s, e) => CenterWelcomePanel();
+            UpdateStatusBar();
 
             _frmLogin = frm;
 
             _QuestionGenerationTimer = new Timer();
             _QuestionGenerationTimer.Interval = 5000;
             _QuestionGenerationTimer.Tick += _QuestionGenerationTimer_Tick;
+
+            this.Activated += frmMain_Activated;
         }
+
+
+        private void ConfigureOfficialExamSettingsMenu()
+        {
+            bool isArabic = System.Globalization.CultureInfo.CurrentUICulture
+                .TwoLetterISOLanguageName == "ar";
+            var menu = new ToolStripMenuItem(isArabic
+                ? "إعدادات الامتحان الرسمي" : "Official exam settings")
+            {
+                Name = "officialExamSettingsToolStripMenuItem",
+                Image = manageTestTypesToolStripMenuItem.Image,
+                RightToLeft = manageTestTypesToolStripMenuItem.RightToLeft
+            };
+            menu.Click += (sender, args) =>
+            {
+                using (var form = new frmOfficialExamSettings())
+                    form.ShowDialog(this);
+            };
+            int index = servicesToolStripMenuItem.DropDownItems
+                .IndexOf(manageTestTypesToolStripMenuItem);
+            servicesToolStripMenuItem.DropDownItems.Insert(index + 1, menu);
+        }
+
+        private void frmMain_Activated(object sender, EventArgs e)
+        {
+            foreach (Control control in this.Controls)
+            {
+                if (control is ctrlDashboard dashboard)
+                {
+                    if (!dashboard.IsDisposed &&
+                        dashboard.IsHandleCreated)
+                    {
+                        dashboard.RefreshDashboardData();
+                    }
+
+                    break;
+                }
+            }
+        }
+
+
+
+        private void ApplyMenuDirectionRecursive(
+            ToolStripItemCollection items,
+            RightToLeft direction)
+        {
+            foreach (ToolStripItem item in items)
+            {
+                item.RightToLeft = direction;
+
+                ToolStripDropDownItem dropDownItem =
+                    item as ToolStripDropDownItem;
+
+                if (dropDownItem == null)
+                    continue;
+
+                dropDownItem.DropDown.RightToLeft = direction;
+
+                ApplyMenuDirectionRecursive(
+                    dropDownItem.DropDownItems, direction);
+            }
+        }
+
+
+       
+
+
+        private void CenterWelcomePanel()
+        {
+            if (pnlWelcome == null || pnlWelcome.Parent == null)
+                return;
+
+            Control parent = pnlWelcome.Parent;
+
+            int topBoundary = parent == this
+                ? msMainMenue.Bottom
+                : 0;
+
+            pnlWelcome.Left = Math.Max(
+                0,
+                (parent.ClientSize.Width - pnlWelcome.Width) / 2
+            );
+
+            pnlWelcome.Top = topBoundary + Math.Max(
+                0,
+                (parent.ClientSize.Height - topBoundary - pnlWelcome.Height) / 2
+            );
+        }
+
+        private void pnlWelcome_Paint(object sender, PaintEventArgs e)
+        {
+            using (Pen borderPen = new Pen(
+                Color.FromArgb(215, 228, 245), 1))
+            {
+                Rectangle borderRect = new Rectangle(
+                    0,
+                    0,
+                    pnlWelcome.Width - 1,
+                    pnlWelcome.Height - 1
+                );
+
+                e.Graphics.DrawRectangle(borderPen, borderRect);
+            }
+        }
+
+
+        private void UpdateStatusBar()
+        {
+            bool isArabic =
+                System.Globalization.CultureInfo
+                .CurrentUICulture.TwoLetterISOLanguageName == "ar";
+
+            string username = clsGlobal.CurrentUser != null
+                ? clsGlobal.CurrentUser.UserName
+                : "-";
+
+            lblStatusUser.Text = isArabic
+                ? "المستخدم: " + username
+                : "User: " + username;
+
+            lblStatusReady.Text = isArabic
+                ? "● جاهز"
+                : "● Ready";
+        }
+
 
         private void localLicenseToolStripMenuItem_Click(object sender, EventArgs e)
         {
@@ -169,13 +301,56 @@ namespace DVLD
             frm.ShowDialog();
         }
 
+
         private void frmMain_Load(object sender, EventArgs e)
         {
+            UpdateStatusBar();
             this.BackColor = Color.White;
-            lblLoggedInUser.Text = "LoggedIn User: " + clsGlobal.CurrentUser.UserName;
-            this.Refresh();
 
+            lblLoggedInUser.Text =
+                "LoggedIn User: " + clsGlobal.CurrentUser.UserName;
+
+            // Hide the old welcome screen.
+            pictureBox1.Visible = false;
+
+            // Create and display the Dashboard.
+
+            ctrlDashboard dashboard = new ctrlDashboard();
+
+            // Place the Dashboard below the main menu.
+            int top = msMainMenue.Bottom;
+            int bottom = this.ClientSize.Height;
+
+            // Keep the bottom status bar visible.
+            foreach (Control control in this.Controls)
+            {
+                if (control is StatusStrip && control.Visible)
+                {
+                    bottom = Math.Min(bottom, control.Top);
+                }
+            }
+
+            dashboard.Dock = DockStyle.None;
+            dashboard.Location = new Point(0, top);
+
+            dashboard.Size = new Size(
+                this.ClientSize.Width,
+                Math.Max(1, bottom - top));
+
+            dashboard.Anchor =
+                AnchorStyles.Top |
+                AnchorStyles.Bottom |
+                AnchorStyles.Left |
+                AnchorStyles.Right;
+
+            this.Controls.Add(dashboard);
+
+            // Keep the Dashboard and main menu visible.
+            dashboard.BringToFront();
+            msMainMenue.BringToFront();
+            lblLoggedInUser.BringToFront();
         }
+
 
         private void currentUserInfoToolStripMenuItem_Click(object sender, EventArgs e)
         {
@@ -308,5 +483,7 @@ namespace DVLD
             frmManageDocuments frm=new frmManageDocuments();
             frm.ShowDialog();
         }
+
+
     }
 }

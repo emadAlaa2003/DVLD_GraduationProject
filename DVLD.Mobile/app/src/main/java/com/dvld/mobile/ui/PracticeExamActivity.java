@@ -205,6 +205,10 @@ public class PracticeExamActivity extends AppCompatActivity {
     }
 
     private void showError(PracticeExamRepository.ExamError error, boolean submitting) {
+        if (error == PracticeExamRepository.ExamError.UNAUTHORIZED) {
+            SessionExpiredHandler.redirectToLogin(this);
+            return;
+        }
         request = null;
         setLoading(false);
         message.setTextColor(getColor(R.color.login_error));

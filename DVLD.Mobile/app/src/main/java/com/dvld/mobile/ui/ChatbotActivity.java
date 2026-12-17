@@ -119,6 +119,13 @@ public class ChatbotActivity extends AppCompatActivity {
 
     private void render(List<ChatRequestManager.Turn> turns) {
         if (!visible || isFinishing() || isDestroyed()) return;
+        for (ChatRequestManager.Turn turn : turns) {
+            if (turn.getState() == ChatRequestManager.State.ERROR &&
+                    turn.getError() == com.dvld.mobile.repository.ChatRepository.ChatError.UNAUTHORIZED) {
+                SessionExpiredHandler.redirectToLogin(this);
+                return;
+            }
+        }
         boolean loading = manager.isLoading();
         input.setEnabled(!loading);
         send.setEnabled(!loading);
